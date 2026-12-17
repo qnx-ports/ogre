@@ -56,8 +56,13 @@ namespace Ogre {
 
         // Construct a temp PixelBox that is RGBA because GL_RGBA/GL_UNSIGNED_BYTE is the only combination that is
         // guaranteed to work on all platforms.
-        size_t sizeInBytes = PixelUtil::getMemorySize(mWidth, mHeight, mDepth, PF_A8B8G8R8);
-        PixelBox tempBox = PixelBox(mWidth, mHeight, mDepth, PF_A8B8G8R8);
+        // Additionally support downloading GL_FLOAT when GL_EXT_color_buffer_float is available.
+        const PixelFormat tempFormat =
+            (mFormat == PF_FLOAT32_RGBA)
+            ? PF_FLOAT32_RGBA
+            : PF_A8B8G8R8;
+        size_t sizeInBytes = PixelUtil::getMemorySize(mWidth, mHeight, mDepth, tempFormat);
+        PixelBox tempBox = PixelBox(mWidth, mHeight, mDepth, tempFormat);
         tempBox.data = new uint8[sizeInBytes];
 
         // Download entire buffer
@@ -259,7 +264,15 @@ namespace Ogre {
     void GLES2TextureBuffer::download(const PixelBox &data)
     {
         OgreAssert(data.getSize() == getSize(), "only download of entire buffer is supported by GL ES");
-        OgreAssert(data.format == PF_A8B8G8R8, "only download of PF_A8B8G8R8 is supported by GL ES");
+
+        GLES2RenderSystem* rs = getGLES2RenderSystem();
+
+        bool isFloat = data.format == Ogre::PF_FLOAT32_RGBA;
+        if (!isFloat) {
+            OgreAssert(data.format == PF_A8B8G8R8, "only download of PF_A8B8G8R8 or PF_FLOAT32_RGBA is supported by GL ES");
+        } else {
+            OgreAssert(rs->checkExtension("GL_EXT_color_buffer_float"), "PF_FLOAT32_RGBA is only supported when GL_EXT_color_buffer_float is available in GL ES");
+        }
 
         if(PixelUtil::isCompressed(data.format))
         {
@@ -284,10 +297,19 @@ namespace Ogre {
             case GL_TEXTURE_2D:
             case GL_TEXTURE_CUBE_MAP:
                 OGRE_CHECK_GL_ERROR(glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, mFaceTarget, mTextureID, mLevel));
+#ifdef __QNX__
+                GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+                if (status != GL_FRAMEBUFFER_COMPLETE)
+                {
+                    LogManager::getSingleton().logMessage(
+                        "Attemped download when source framebuffer is incomplete. Status: " +
+                        StringConverter::toString(status));
+                }
+#endif
                 OGRE_CHECK_GL_ERROR(glCheckFramebufferStatus(GL_FRAMEBUFFER));
                 OGRE_CHECK_GL_ERROR(glReadPixels(0, 0, data.getWidth(), data.getHeight(),
                                                  GL_RGBA,
-                                                 GL_UNSIGNED_BYTE,
+                                                 isFloat ? GL_FLOAT : GL_UNSIGNED_BYTE,
                                                  data.data));
                 break;
         }
