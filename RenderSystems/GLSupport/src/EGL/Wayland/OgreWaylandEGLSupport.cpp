@@ -47,7 +47,17 @@ void WaylandEGLSupport::doInit()
     EGLConfig* glConfigs;
     int config, nConfigs = 0;
 
+#if defined(__QNX__)
+    // Omitting EGL_RENDERABLE_TYPE implicitly requires OpenGL ES 1.x.
+    const bool useES = getContextProfile() == GLNativeSupport::CONTEXT_ES;
+    const EGLint windowAttribs[] = {
+        EGL_RENDERABLE_TYPE, useES ? EGL_OPENGL_ES2_BIT : EGL_OPENGL_BIT,
+        EGL_NONE
+    };
+    glConfigs = chooseGLConfig(windowAttribs, &nConfigs);
+#else
     glConfigs = chooseGLConfig(nullptr, &nConfigs);
+#endif
 
     for (config = 0; config < nConfigs; config++)
     {

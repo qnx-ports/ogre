@@ -214,7 +214,13 @@ void WaylandEGLWindow::create(const String& name, uint width, uint height, bool 
 
     if (!mEglConfig)
     {
+#if defined(__QNX__)
+        const bool useES = mGLSupport->getContextProfile() == GLNativeSupport::CONTEXT_ES;
+#endif
         int minAttribs[] = {
+#if defined(__QNX__)
+            EGL_RENDERABLE_TYPE, useES ? EGL_OPENGL_ES2_BIT : EGL_OPENGL_BIT,
+#endif
             EGL_BUFFER_SIZE, minBufferSize,
             EGL_DEPTH_SIZE, 16,
             EGL_SAMPLE_BUFFERS, 0,
@@ -231,6 +237,12 @@ void WaylandEGLWindow::create(const String& name, uint width, uint height, bool 
         };
 
         mEglConfig = mGLSupport->selectGLConfig(minAttribs, maxAttribs);
+#if defined(__QNX__)
+        if (!mEglConfig)
+        {
+            OGRE_EXCEPT(Exception::ERR_RENDERINGAPI_ERROR, "No matching EGL configuration for the Wayland window");
+        }
+#endif
     }
 
     if (!mIsTopLevel)
